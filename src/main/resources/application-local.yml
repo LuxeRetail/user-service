@@ -1,0 +1,10 @@
+app:
+  dynamodb:
+    endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8000}
+    auto-create-tables: ${DYNAMODB_AUTO_CREATE_TABLES:true}
+  security:
+    mode: local
+    local-jwt:
+      issuer: ${LOCAL_JWT_ISSUER:https://local.luxeretail.dev}
+      secret: ${LOCAL_JWT_SECRET:luxe-retail-local-dev-jwt-secret-key-min-32-chars!!}
+      ttl-seconds: ${LOCAL_JWT_TTL_SECONDS:3600}

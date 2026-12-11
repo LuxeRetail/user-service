@@ -16,3 +16,20 @@ management:
     health:
       probes:
         enabled: true
+
+app:
+  dynamodb:
+    region: ${AWS_REGION:us-east-1}
+    endpoint: ${DYNAMODB_ENDPOINT:}
+    table-prefix: ${DYNAMODB_TABLE_PREFIX:}
+    auto-create-tables: false
+  security:
+    mode: cognito
+    local-jwt:
+      issuer: ${LOCAL_JWT_ISSUER:https://local.luxeretail.dev}
+      secret: ${LOCAL_JWT_SECRET:}
+      ttl-seconds: 3600
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
