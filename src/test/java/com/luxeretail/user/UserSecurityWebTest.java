@@ -152,6 +152,27 @@ class UserSecurityWebTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void employeeReadScopeCanReadEmployeeButCannotListOrWrite() throws Exception {
+        String m2mToken = fetchDevToken(
+                "product-service",
+                null,
+                List.of("luxeretail-users/employees.read")
+        );
+
+        mockMvc.perform(get("/api/users/employees/emp-1")
+                        .header("Authorization", "Bearer " + m2mToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/users/employees")
+                        .header("Authorization", "Bearer " + m2mToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/users/customers/cust_123")
+                        .header("Authorization", "Bearer " + m2mToken))
+                .andExpect(status().isForbidden());
+    }
+
     private String fetchDevToken(String subject, List<String> roles, List<String> scopes) throws Exception {
         String payload = objectMapper.writeValueAsString(new TokenBody(subject, roles, scopes));
         MvcResult result = mockMvc.perform(post("/api/users/auth/dev-token")

@@ -56,6 +56,7 @@ public class LocalDynamoDbInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         if (properties.isAutoCreateTables()) {
             createTableWithGsi(customerRepository.getTable(), Customer.GSI_CONTACT_EMAIL);
+            createTable(customerRepository.getEmailClaims());
             createTable(customerAddressRepository.getTable());
             createTable(employeeRepository.getTable());
             createTableWithGsi(rbacRepository.getPrincipalTable(), AuthPrincipal.GSI_PROFILE_ID);

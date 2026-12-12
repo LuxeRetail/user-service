@@ -32,6 +32,10 @@ public class CustomerRepository {
         return table;
     }
 
+    public DynamoDbTable<CustomerEmailClaim> getEmailClaims() {
+        return emailClaims;
+    }
+
     public Customer save(Customer customer) {
         var previous = findById(customer.getCustomerId());
         var claim = new CustomerEmailClaim();

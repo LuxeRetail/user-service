@@ -41,6 +41,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     public static final String SCOPE_CUSTOMERS_READ = "SCOPE_luxeretail-users/customers.read";
+    public static final String SCOPE_EMPLOYEES_READ = "SCOPE_luxeretail-users/employees.read";
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -58,8 +59,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/users/customers/**").hasAuthority("ROLE_USER")
                         .requestMatchers(HttpMethod.DELETE, "/api/users/customers/**").hasAuthority("ROLE_USER")
                         .requestMatchers(HttpMethod.GET, "/api/users/customers/*", "/api/users/customers/*/addresses", "/api/users/customers/*/addresses/*").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "ROLE_STAFF", "ROLE_CUSTOMER", "ROLE_SERVICE", SCOPE_CUSTOMERS_READ)
-                        .requestMatchers("/api/users/customers", "/api/users/customers/**").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/users/employees/*", "/api/users/customers/*").hasAnyRole("ADMIN", "STAFF", "CUSTOMER", "SERVICE")
+                        .requestMatchers("/api/users/customers", "/api/users/customers/**").hasAnyRole("ADMIN", "STAFF", "CUSTOMER", "SERVICE")
+                        .requestMatchers(HttpMethod.GET, "/api/users/employees").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/users/employees/*").hasAnyAuthority("ROLE_ADMIN", "ROLE_STAFF", "ROLE_CUSTOMER", "ROLE_SERVICE", SCOPE_EMPLOYEES_READ)
                         .requestMatchers("/api/users/**").hasAnyRole("ADMIN", "STAFF", "CUSTOMER")
                         .anyRequest().authenticated()
                 )
