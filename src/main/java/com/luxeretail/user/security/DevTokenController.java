@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Local-dev helper for minting HS256 JWTs before Amazon Cognito is configured.
- * Disabled automatically when app.security.mode=cognito (prod profile).
+ * Local-dev helper for minting HS256 user or M2M JWTs before AWS Cognito is used.
+ * Disabled automatically when app.security.mode=cognito.
  */
 @RestController
 @RequestMapping("/api/users/auth")
@@ -42,31 +42,43 @@ public class DevTokenController {
         String subject = (request != null && request.subject() != null && !request.subject().isBlank())
                 ? request.subject().trim()
                 : "dev-user-1";
-        String email = (request != null && request.email() != null && !request.email().isBlank())
-                ? request.email().trim()
-                : subject + "@luxeretail.local";
-        List<String> roles = (request != null && request.roles() != null && !request.roles().isEmpty())
-                ? request.roles().stream().map(r -> r.trim().toUpperCase()).toList()
-                : List.of("CUSTOMER");
+        List<String> scopes = (request != null && request.scopes() != null)
+                ? request.scopes().stream().filter(s -> s != null && !s.isBlank()).map(String::trim).toList()
+                : List.of();
+        boolean isM2m = !scopes.isEmpty() && (request.roles() == null || request.roles().isEmpty());
 
         Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(issuer)
                 .subject(subject)
                 .issuedAt(now)
-                .expiresAt(now.plusSeconds(ttlSeconds))
-                .claim("email", email)
-                .claim("roles", roles)
-                .build();
+                .expiresAt(now.plusSeconds(ttlSeconds));
+
+        List<String> roles = List.of();
+        if (isM2m) {
+            claims.claim("scope", String.join(" ", scopes));
+        } else {
+            String email = (request != null && request.email() != null && !request.email().isBlank())
+                    ? request.email().trim()
+                    : subject + "@luxeretail.local";
+            roles = (request != null && request.roles() != null && !request.roles().isEmpty())
+                    ? request.roles().stream().map(r -> r.trim().toUpperCase()).toList()
+                    : List.of("CUSTOMER");
+            claims.claim("email", email);
+            claims.claim("roles", roles);
+            if (!scopes.isEmpty()) {
+                claims.claim("scope", String.join(" ", scopes));
+            }
+        }
 
         String token = jwtEncoder.encode(
-                JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)
+                JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build())
         ).getTokenValue();
 
-        return new DevTokenResponse(token, "Bearer", ttlSeconds, issuer, subject, issuer + "#" + subject, roles);
+        return new DevTokenResponse(token, "Bearer", ttlSeconds, issuer, subject, issuer + "#" + subject, roles, scopes);
     }
 
-    public record DevTokenRequest(String subject, String email, List<String> roles) {
+    public record DevTokenRequest(String subject, String email, List<String> roles, List<String> scopes) {
     }
 
     public record DevTokenResponse(
@@ -76,7 +88,8 @@ public class DevTokenController {
             String issuer,
             String subject,
             String principalKey,
-            List<String> roles
+            List<String> roles,
+            List<String> scopes
     ) {
     }
 }

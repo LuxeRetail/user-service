@@ -3,12 +3,15 @@ package com.luxeretail.user;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.luxeretail.user.customer.Customer;
+import com.luxeretail.user.customer.CustomerService;
 import com.luxeretail.user.employee.EmployeeService;
 import com.luxeretail.user.rbac.RbacDtos;
 import com.luxeretail.user.rbac.RbacService;
@@ -25,6 +28,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = {
         "app.dynamodb.auto-create-tables=false",
+        "app.dynamodb.seed-default-roles=false",
         "app.security.mode=local"
 })
 @AutoConfigureMockMvc
@@ -42,6 +46,9 @@ class UserSecurityWebTest {
     @MockitoBean
     private EmployeeService employeeService;
 
+    @MockitoBean
+    private CustomerService customerService;
+
     @Test
     void healthEndpoint_isPublic() throws Exception {
         mockMvc.perform(get("/actuator/health"))
@@ -56,8 +63,8 @@ class UserSecurityWebTest {
 
     @Test
     void devToken_worksForCustomerAndEnforcesAdminOnEmployees() throws Exception {
-        String customerToken = fetchDevToken("cust-sub-1", List.of("CUSTOMER"));
-        String adminToken = fetchDevToken("admin-sub-1", List.of("ADMIN"));
+        String customerToken = fetchDevToken("cust-sub-1", List.of("CUSTOMER"), null);
+        String adminToken = fetchDevToken("admin-sub-1", List.of("ADMIN"), null);
 
         when(rbacService.resolveMe(any())).thenReturn(new RbacDtos.MeResponse(
                 "https://local.luxeretail.dev#cust-sub-1",
@@ -87,8 +94,42 @@ class UserSecurityWebTest {
                 .andExpect(status().isOk());
     }
 
-    private String fetchDevToken(String subject, List<String> roles) throws Exception {
-        String payload = objectMapper.writeValueAsString(new TokenBody(subject, roles));
+    @Test
+    void m2mToken_canOnlyReadCustomerAndAddresses() throws Exception {
+        String m2mToken = fetchDevToken(
+                "notification-service",
+                null,
+                List.of("luxeretail-users/customers.read")
+        );
+
+        Customer customer = new Customer();
+        customer.setCustomerId("cust_123");
+        customer.setContactEmail("alice@example.com");
+        customer.setLocale("en-US");
+        when(customerService.getCustomer("cust_123")).thenReturn(customer);
+
+        mockMvc.perform(get("/api/users/customers/cust_123")
+                        .header("Authorization", "Bearer " + m2mToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contactEmail").value("alice@example.com"));
+
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + m2mToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/users/customers/cust_123")
+                        .header("Authorization", "Bearer " + m2mToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"Blocked\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/users/employees")
+                        .header("Authorization", "Bearer " + m2mToken))
+                .andExpect(status().isForbidden());
+    }
+
+    private String fetchDevToken(String subject, List<String> roles, List<String> scopes) throws Exception {
+        String payload = objectMapper.writeValueAsString(new TokenBody(subject, roles, scopes));
         MvcResult result = mockMvc.perform(post("/api/users/auth/dev-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(payload))
@@ -100,7 +141,7 @@ class UserSecurityWebTest {
 
     @Test
     void serviceIdentityCanReadEmployeeButCannotListOrWrite() throws Exception {
-        String serviceToken = fetchDevToken("product-service", List.of("SERVICE"));
+        String serviceToken = fetchDevToken("product-service", List.of("SERVICE"), null);
         mockMvc.perform(get("/api/users/employees/emp-1").header("Authorization", "Bearer " + serviceToken))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/users/employees").header("Authorization", "Bearer " + serviceToken))
@@ -110,6 +151,6 @@ class UserSecurityWebTest {
                 .andExpect(status().isForbidden());
     }
 
-    private record TokenBody(String subject, List<String> roles) {
+    private record TokenBody(String subject, List<String> roles, List<String> scopes) {
     }
 }

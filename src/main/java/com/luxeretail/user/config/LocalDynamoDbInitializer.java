@@ -14,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.model.CreateTableEnhancedRequest;
@@ -25,7 +24,6 @@ import software.amazon.awssdk.services.dynamodb.model.ProvisionedThroughput;
 import software.amazon.awssdk.services.dynamodb.model.ResourceInUseException;
 
 @Component
-@ConditionalOnProperty(name = "app.dynamodb.auto-create-tables", havingValue = "true")
 public class LocalDynamoDbInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(LocalDynamoDbInitializer.class);
@@ -34,17 +32,20 @@ public class LocalDynamoDbInitializer implements ApplicationRunner {
             .writeCapacityUnits(5L)
             .build();
 
+    private final DynamoDbProperties properties;
     private final CustomerRepository customerRepository;
     private final CustomerAddressRepository customerAddressRepository;
     private final EmployeeRepository employeeRepository;
     private final RbacRepository rbacRepository;
 
     public LocalDynamoDbInitializer(
+            DynamoDbProperties properties,
             CustomerRepository customerRepository,
             CustomerAddressRepository customerAddressRepository,
             EmployeeRepository employeeRepository,
             RbacRepository rbacRepository
     ) {
+        this.properties = properties;
         this.customerRepository = customerRepository;
         this.customerAddressRepository = customerAddressRepository;
         this.employeeRepository = employeeRepository;
@@ -53,21 +54,25 @@ public class LocalDynamoDbInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        createTableWithGsi(customerRepository.getTable(), Customer.GSI_CONTACT_EMAIL);
-        createTable(customerAddressRepository.getTable());
-        createTable(employeeRepository.getTable());
-        createTableWithGsi(rbacRepository.getPrincipalTable(), AuthPrincipal.GSI_PROFILE_ID);
-        createTable(rbacRepository.getRoleTable());
-        createTable(rbacRepository.getPermissionTable());
-        createTable(rbacRepository.getAssignmentTable());
-        createTable(rbacRepository.getAuditTable());
+        if (properties.isAutoCreateTables()) {
+            createTableWithGsi(customerRepository.getTable(), Customer.GSI_CONTACT_EMAIL);
+            createTable(customerAddressRepository.getTable());
+            createTable(employeeRepository.getTable());
+            createTableWithGsi(rbacRepository.getPrincipalTable(), AuthPrincipal.GSI_PROFILE_ID);
+            createTable(rbacRepository.getRoleTable());
+            createTable(rbacRepository.getPermissionTable());
+            createTable(rbacRepository.getAssignmentTable());
+            createTable(rbacRepository.getAuditTable());
+        }
 
-        seedRole("CUSTOMER", "Customer", "Default retail customer role",
-                List.of("profile:read", "profile:write", "address:manage", "order:create", "order:read:own"));
-        seedRole("ADMIN", "Administrator", "Full administrative access across user and RBAC domains",
-                List.of("users:manage", "employees:manage", "roles:manage", "principals:manage", "audit:read"));
-        seedRole("STAFF", "Operations Staff", "Internal employee role for store and inventory operations",
-                List.of("profile:read", "customers:read", "inventory:manage"));
+        if (properties.isSeedDefaultRoles()) {
+            seedRole("CUSTOMER", "Customer", "Default retail customer role",
+                    List.of("profile:read", "profile:write", "address:manage", "order:create", "order:read:own"));
+            seedRole("ADMIN", "Administrator", "Full administrative access across user and RBAC domains",
+                    List.of("users:manage", "employees:manage", "roles:manage", "principals:manage", "audit:read"));
+            seedRole("STAFF", "Operations Staff", "Internal employee role for store and inventory operations",
+                    List.of("profile:read", "customers:read", "inventory:manage"));
+        }
     }
 
     private void createTable(DynamoDbTable<?> table) {
