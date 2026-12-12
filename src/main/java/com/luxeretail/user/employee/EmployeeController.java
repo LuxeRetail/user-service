@@ -36,6 +36,7 @@ public class EmployeeController {
     }
 
     @GetMapping("/{employeeId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SERVICE')")
     public Employee getEmployee(@PathVariable String employeeId) {
         return employeeService.getEmployee(employeeId);
     }

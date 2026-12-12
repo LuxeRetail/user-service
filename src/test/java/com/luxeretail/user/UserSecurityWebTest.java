@@ -98,6 +98,18 @@ class UserSecurityWebTest {
         return json.get("accessToken").asText();
     }
 
+    @Test
+    void serviceIdentityCanReadEmployeeButCannotListOrWrite() throws Exception {
+        String serviceToken = fetchDevToken("product-service", List.of("SERVICE"));
+        mockMvc.perform(get("/api/users/employees/emp-1").header("Authorization", "Bearer " + serviceToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/employees").header("Authorization", "Bearer " + serviceToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/users/customers").header("Authorization", "Bearer " + serviceToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+    }
+
     private record TokenBody(String subject, List<String> roles) {
     }
 }
