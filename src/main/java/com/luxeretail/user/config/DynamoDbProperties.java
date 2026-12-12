@@ -5,10 +5,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "app.dynamodb")
 public class DynamoDbProperties {
 
-    private String region = "us-east-1";
+    private String region = "ap-southeast-2";
     private String endpoint = "";
     private String tablePrefix = "";
     private boolean autoCreateTables = false;
+    private boolean seedDefaultRoles = false;
 
     public String tableName(String baseName) {
         return (tablePrefix == null || tablePrefix.isBlank()) ? baseName : tablePrefix + baseName;
@@ -44,5 +45,13 @@ public class DynamoDbProperties {
 
     public void setAutoCreateTables(boolean autoCreateTables) {
         this.autoCreateTables = autoCreateTables;
+    }
+
+    public boolean isSeedDefaultRoles() {
+        return seedDefaultRoles;
+    }
+
+    public void setSeedDefaultRoles(boolean seedDefaultRoles) {
+        this.seedDefaultRoles = seedDefaultRoles;
     }
 }

@@ -15,39 +15,36 @@ Spring Boot microservice owning customer profiles, addresses, employees, externa
 | `role_assignments` | `PK: principal_key`, `SK: scope_role_key` | — |
 | `authorization_audit` | `PK: principal_key`, `SK: timestamp_event_key` | — |
 
-## API Endpoints (`/api/users/**`)
+## Running in AWS Production Mode (`prod` profile)
 
-- **Local Auth Helper (`local` profile only)**:
-  - `POST /api/users/auth/dev-token` — issue a local HS256 Bearer JWT (`subject`, `email`, `roles`)
-- **Self-Service**:
-  - `GET /api/users/me` — current principal, linked profile, active role assignments, and permissions
-  - `POST /api/users/me/customer` — onboard current user as a customer and link `auth_principals`
-- **Customers & Addresses**:
-  - `POST /api/users/customers`, `GET /api/users/customers` (`ADMIN`), `GET /api/users/customers/{customerId}`, `PATCH /api/users/customers/{customerId}`
-  - `POST /api/users/customers/{customerId}/addresses`, `GET /api/users/customers/{customerId}/addresses`, `GET /api/users/customers/{customerId}/addresses/{addressId}`, `PUT /api/users/customers/{customerId}/addresses/{addressId}`, `DELETE /api/users/customers/{customerId}/addresses/{addressId}`
-- **Employees (`ADMIN`)**:
-  - `POST /api/users/employees`, `GET /api/users/employees`, `GET /api/users/employees/{employeeId}`, `PATCH /api/users/employees/{employeeId}`
-- **RBAC & Principals (`ADMIN`)**:
-  - `POST /api/users/roles`, `GET /api/users/roles`, `GET /api/users/roles/{roleCode}`, `POST /api/users/roles/{roleCode}/permissions`, `DELETE /api/users/roles/{roleCode}/permissions/{permissionCode}`
-  - `POST /api/users/principals`, `GET /api/users/principals?principalKey=...`, `GET /api/users/principals/by-profile/{profileId}`, `PATCH /api/users/principals/status`
-  - `POST /api/users/principals/roles`, `GET /api/users/principals/roles?principalKey=...`, `DELETE /api/users/principals/roles?principalKey=...&scopeRoleKey=...`
-  - `GET /api/users/principals/audit?principalKey=...`
+### 1. Create the 8 DynamoDB Tables in AWS (On-Demand / PAY_PER_REQUEST)
+```powershell
+aws cloudformation deploy `
+  --region ap-southeast-2 `
+  --stack-name luxeretail-user-dynamodb `
+  --template-file aws/dynamodb-tables.yaml
+```
+*(Pass `--parameter-overrides EnablePitr=true` to enable Point-in-Time Recovery.)*
 
-## Running Locally
+### 2. Run `user-service` with Real AWS Cognito + AWS DynamoDB
+Defaults are already set for region `ap-southeast-2`, User Pool `ap-southeast-2_c4gviZ8st`, and App Client `msfgcttasq0bfook4ii9d95sg` (override via `AWS_REGION`, `COGNITO_ISSUER_URI`, `COGNITO_CLIENT_ID`):
+```powershell
+mvn spring-boot:run "-Dspring-boot.run.profiles=prod"
+```
+*(Or test real AWS Cognito against DynamoDB Local with `-Dspring-boot.run.profiles=local,cognito`.)*
 
-1. Start DynamoDB Local (e.g. from `infrastructure-service`: `docker compose up -d dynamodb`).
-2. Run the service (`local` profile is active by default, auto-creating all 8 tables and seeding `CUSTOMER`, `ADMIN`, and `STAFF` roles):
-   ```bash
-   mvn spring-boot:run
-   ```
-3. Open Swagger UI at `http://localhost:8081/swagger-ui.html`.
-4. Call `POST /api/users/auth/dev-token` to get a test Bearer token, then click **Authorize** in Swagger UI.
+### 3. Get a Real Cognito JWT via AWS CLI
+```powershell
+aws cognito-idp initiate-auth `
+  --region ap-southeast-2 `
+  --auth-flow USER_PASSWORD_AUTH `
+  --client-id msfgcttasq0bfook4ii9d95sg `
+  --auth-parameters USERNAME=<email>,PASSWORD=<password>
+```
+Paste the returned `AccessToken` (or `IdToken`) into **Authorize** in Swagger UI (`http://localhost:8081/swagger-ui.html`).
 
-## Switching to AWS Cognito (`prod` profile)
+## Running Fully Offline (`local` profile)
 
-Set:
-- `SPRING_PROFILES_ACTIVE=prod`
-- `AWS_REGION=<region>`
-- `COGNITO_ISSUER_URI=https://cognito-idp.<region>.amazonaws.com/<user-pool-id>`
-
-Note: When updating `infrastructure-service/compose.yaml` and `api-gateway`, pass `DYNAMODB_ENDPOINT=http://dynamodb:8000` to `user-service` and route `/api/users,/api/users/**` to `user-service:8081`.
+1. Start DynamoDB Local (`docker compose up -d dynamodb` in `infrastructure-service`).
+2. Run `mvn spring-boot:run`.
+3. Call `POST /api/users/auth/dev-token` to get a local test Bearer token.

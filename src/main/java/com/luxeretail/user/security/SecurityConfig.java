@@ -4,6 +4,7 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
@@ -20,10 +21,16 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -59,6 +66,42 @@ public class SecurityConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.security.mode", havingValue = "cognito", matchIfMissing = true)
+    public JwtDecoder cognitoJwtDecoder(
+            @Value("${app.security.cognito.issuer-uri}") String issuerUri,
+            @Value("${app.security.cognito.client-id:}") String expectedClientId
+    ) {
+        NimbusJwtDecoder decoder = JwtDecoders.fromIssuerLocation(issuerUri);
+        OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(issuerUri);
+        OAuth2TokenValidator<Jwt> cognitoValidator = cognitoTokenValidator(expectedClientId);
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(withIssuer, cognitoValidator));
+        return decoder;
+    }
+
+    static OAuth2TokenValidator<Jwt> cognitoTokenValidator(String expectedClientId) {
+        return jwt -> {
+            String tokenUse = jwt.getClaimAsString("token_use");
+            if (!"access".equals(tokenUse) && !"id".equals(tokenUse)) {
+                return OAuth2TokenValidatorResult.failure(
+                        new OAuth2Error("invalid_token", "Cognito token_use must be 'access' or 'id'", null)
+                );
+            }
+            if (expectedClientId != null && !expectedClientId.isBlank()) {
+                String clientId = jwt.getClaimAsString("client_id");
+                List<String> audience = jwt.getAudience();
+                boolean matchesClient = expectedClientId.equals(clientId)
+                        || (audience != null && audience.contains(expectedClientId));
+                if (!matchesClient) {
+                    return OAuth2TokenValidatorResult.failure(
+                            new OAuth2Error("invalid_token", "Token was not issued for this Cognito App Client", null)
+                    );
+                }
+            }
+            return OAuth2TokenValidatorResult.success();
+        };
+    }
+
+    @Bean
     @ConditionalOnProperty(name = "app.security.mode", havingValue = "local")
     public JwtDecoder localJwtDecoder(@Value("${app.security.local-jwt.secret}") String secret) {
         return NimbusJwtDecoder.withSecretKey(hmacSecretKey(secret))
@@ -79,6 +122,9 @@ public class SecurityConfig {
                 : String.valueOf(jwt.getClaimAsString("iss"));
         String subject = jwt.getSubject();
         String email = jwt.getClaimAsString("email");
+        if (email == null || email.isBlank()) {
+            email = jwt.getClaimAsString("username");
+        }
         Set<String> roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .filter(auth -> auth.startsWith("ROLE_"))

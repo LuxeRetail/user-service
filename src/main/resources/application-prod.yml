@@ -1,12 +1,11 @@
-spring:
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${COGNITO_ISSUER_URI}
-
 app:
   dynamodb:
+    region: ${AWS_REGION:ap-southeast-2}
+    endpoint: ""
     auto-create-tables: false
+    seed-default-roles: ${DYNAMODB_SEED_DEFAULT_ROLES:true}
   security:
     mode: cognito
+    cognito:
+      issuer-uri: ${COGNITO_ISSUER_URI:https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_c4gviZ8st}
+      client-id: ${COGNITO_CLIENT_ID:msfgcttasq0bfook4ii9d95sg}

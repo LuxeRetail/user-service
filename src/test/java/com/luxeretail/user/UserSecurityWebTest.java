@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = {
         "app.dynamodb.auto-create-tables=false",
+        "app.dynamodb.seed-default-roles=false",
         "app.security.mode=local"
 })
 @AutoConfigureMockMvc
