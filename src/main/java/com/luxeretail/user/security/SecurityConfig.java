@@ -51,7 +51,14 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/users/auth/dev-token").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/users/customers/*", "/api/users/customers/*/addresses", "/api/users/customers/*/addresses/*").hasAnyAuthority("ROLE_ADMIN", "ROLE_STAFF", "ROLE_CUSTOMER", "ROLE_SERVICE", SCOPE_CUSTOMERS_READ)
+                        .requestMatchers("/api/users/me", "/api/users/me/customer").hasAuthority("ROLE_USER")
+                        .requestMatchers(HttpMethod.POST, "/api/users/customers").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/users/customers/*/addresses").hasAuthority("ROLE_USER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/users/customers/**").hasAuthority("ROLE_USER")
+                        .requestMatchers(HttpMethod.PUT, "/api/users/customers/**").hasAuthority("ROLE_USER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/users/customers/**").hasAuthority("ROLE_USER")
+                        .requestMatchers(HttpMethod.GET, "/api/users/customers/*", "/api/users/customers/*/addresses", "/api/users/customers/*/addresses/*").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "ROLE_STAFF", "ROLE_CUSTOMER", "ROLE_SERVICE", SCOPE_CUSTOMERS_READ)
+                        .requestMatchers("/api/users/customers", "/api/users/customers/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/users/employees/*", "/api/users/customers/*").hasAnyRole("ADMIN", "STAFF", "CUSTOMER", "SERVICE")
                         .requestMatchers("/api/users/**").hasAnyRole("ADMIN", "STAFF", "CUSTOMER")
                         .anyRequest().authenticated()
@@ -145,7 +152,7 @@ public class SecurityConfig {
         addRoleClaim(jwt, "cognito:groups", authorities);
         addScopeClaims(jwt, authorities);
 
-        if (!isMachineToMachineToken(jwt)) {
+        if (!isMachineToMachineToken(jwt) && !authorities.contains(new SimpleGrantedAuthority("ROLE_SERVICE"))) {
             authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
         }
         return authorities;

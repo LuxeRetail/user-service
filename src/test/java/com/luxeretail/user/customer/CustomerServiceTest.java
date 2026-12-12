@@ -63,8 +63,6 @@ class CustomerServiceTest {
         Customer customer = new Customer();
         customer.setCustomerId("cust_1");
         when(customerRepository.findById("cust_1")).thenReturn(Optional.of(customer));
-        when(addressRepository.save(any(CustomerAddress.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CustomerAddress saved = customerService.addAddress("cust_1", new CustomerDtos.UpsertAddressRequest(
                 "Home", "Alice Silva", "+94771234567", "123 Galle Rd", null, "Colombo", "WP", "00300", "lk", false
@@ -73,6 +71,6 @@ class CustomerServiceTest {
         assertThat(saved.getAddressId()).startsWith("addr_");
         assertThat(saved.getCountryCode()).isEqualTo("LK");
         assertThat(customer.getDefaultShippingAddressId()).isEqualTo(saved.getAddressId());
-        verify(customerRepository).save(customer);
+        verify(addressRepository).saveWithCustomer(saved, customer);
     }
 }

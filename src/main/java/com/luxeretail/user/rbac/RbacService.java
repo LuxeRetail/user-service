@@ -106,9 +106,8 @@ public class RbacService {
         principal.setStatus("ACTIVE");
         principal.setCreatedAt(now);
         principal.setUpdatedAt(now);
-        rbacRepository.savePrincipal(principal);
-
-        recordAudit(principalKey, actorPrincipalKey, "PRINCIPAL_LINKED", null, req.profileId());
+        rbacRepository.savePrincipalWithAudit(principal,
+                audit(principalKey, actorPrincipalKey, "PRINCIPAL_LINKED", null, req.profileId()), true);
         return principal;
     }
 
@@ -125,12 +124,16 @@ public class RbacService {
         AuthPrincipal principal = getPrincipal(principalKey);
         principal.setStatus(status.trim().toUpperCase());
         principal.setUpdatedAt(IdGenerator.nowIso());
-        rbacRepository.savePrincipal(principal);
-        recordAudit(principalKey, actorPrincipalKey, "PRINCIPAL_STATUS_UPDATED", null, principal.getStatus());
+        rbacRepository.savePrincipalWithAudit(principal,
+                audit(principalKey, actorPrincipalKey, "PRINCIPAL_STATUS_UPDATED", null, principal.getStatus()), false);
         return principal;
     }
 
     public RoleAssignment assignRole(RbacDtos.AssignRoleRequest req, String actorPrincipalKey) {
+        if (req.expiresAt() != null && !req.expiresAt().isBlank()) {
+            try { Instant.parse(req.expiresAt()); }
+            catch (java.time.format.DateTimeParseException invalid) { throw ApiException.badRequest("expiresAt must be an ISO instant"); }
+        }
         getPrincipal(req.principalKey());
         String roleCode = req.roleCode().trim().toUpperCase();
         rbacRepository.findRole(roleCode)
@@ -151,9 +154,8 @@ public class RbacService {
         assignment.setAssignedBy(actorPrincipalKey);
         assignment.setAssignedAt(IdGenerator.nowIso());
         assignment.setExpiresAt(req.expiresAt());
-        rbacRepository.saveAssignment(assignment);
-
-        recordAudit(req.principalKey(), actorPrincipalKey, "ROLE_ASSIGNED", roleCode, scopeId);
+        rbacRepository.saveAssignmentWithAudit(assignment,
+                audit(req.principalKey(), actorPrincipalKey, "ROLE_ASSIGNED", roleCode, scopeId));
         return assignment;
     }
 
@@ -161,8 +163,8 @@ public class RbacService {
         RoleAssignment existing = rbacRepository.findAssignment(principalKey, scopeRoleKey)
                 .orElseThrow(() -> ApiException.notFound(
                         "Role assignment not found: " + scopeRoleKey + " for principal: " + principalKey));
-        rbacRepository.deleteAssignment(principalKey, scopeRoleKey);
-        recordAudit(principalKey, actorPrincipalKey, "ROLE_REVOKED", existing.getRoleCode(), existing.getScopeId());
+        rbacRepository.deleteAssignmentWithAudit(principalKey, scopeRoleKey,
+                audit(principalKey, actorPrincipalKey, "ROLE_REVOKED", existing.getRoleCode(), existing.getScopeId()));
     }
 
     public List<RoleAssignment> listRoleAssignments(String principalKey) {
@@ -219,24 +221,21 @@ public class RbacService {
             throw ApiException.conflict("Current principal is already linked to a profile");
         }
 
-        Customer customer = customerService.createCustomer(req);
-        linkPrincipal(
-                new RbacDtos.LinkPrincipalRequest(
-                        current.issuer(),
-                        current.subject(),
-                        "CUSTOMER",
-                        customer.getCustomerId()
-                ),
-                current.principalKey()
-        );
-
+        Customer customer = customerService.prepareCustomer(req);
+        var principal = new AuthPrincipal();
+        principal.setPrincipalKey(current.principalKey()); principal.setIssuer(current.issuer());
+        principal.setSubject(current.subject()); principal.setProfileType("CUSTOMER");
+        principal.setProfileId(customer.getCustomerId()); principal.setStatus("ACTIVE");
+        principal.setCreatedAt(IdGenerator.nowIso()); principal.setUpdatedAt(principal.getCreatedAt());
+        RoleAssignment assignment = null;
         if (rbacRepository.findRole("CUSTOMER").isPresent()) {
-            assignRole(
-                    new RbacDtos.AssignRoleRequest(current.principalKey(), "CUSTOMER", "GLOBAL", "*", null),
-                    current.principalKey()
-            );
+            assignment = new RoleAssignment(); assignment.setPrincipalKey(current.principalKey());
+            assignment.setRoleCode("CUSTOMER"); assignment.setScopeRoleKey("GLOBAL#*#CUSTOMER");
+            assignment.setScopeType("GLOBAL"); assignment.setScopeId("*");
+            assignment.setAssignedBy(current.principalKey()); assignment.setAssignedAt(principal.getCreatedAt());
         }
-
+        rbacRepository.onboard(customer, principal, assignment,
+                audit(current.principalKey(), current.principalKey(), "CUSTOMER_ONBOARDED", "CUSTOMER", customer.getCustomerId()));
         return resolveMe(current);
     }
 
@@ -247,11 +246,11 @@ public class RbacService {
         try {
             return Instant.parse(assignment.getExpiresAt()).isAfter(Instant.now());
         } catch (Exception ignored) {
-            return true;
+            return false;
         }
     }
 
-    private void recordAudit(
+    private AuthorizationAudit audit(
             String principalKey,
             String actorPrincipalKey,
             String action,
@@ -267,6 +266,6 @@ public class RbacService {
         audit.setRoleCode(roleCode);
         audit.setScopeId(scopeId);
         audit.setOccurredAt(now);
-        rbacRepository.saveAudit(audit);
+        return audit;
     }
 }

@@ -1,0 +1,4 @@
+{
+  "description": "Customer and address writes now use DynamoDB optimistic version conditions. The optional numeric version attribute is initialized atomically on the first write. Existing items remain intact; no eager backfill is required. Stop old unversioned writers before deploying this version.",
+  "tables": []
+}

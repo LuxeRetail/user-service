@@ -1,0 +1,4 @@
+{
+  "description": "Employee and identity-link writes gain optional numeric optimistic version attributes. The first conditional write initializes missing versions. Stop old unversioned writers before deployment; no records are rewritten or removed.",
+  "tables": []
+}

@@ -26,6 +26,7 @@ public class CustomerController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     @ResponseStatus(HttpStatus.CREATED)
     public Customer createCustomer(@Valid @RequestBody CustomerDtos.CreateCustomerRequest request) {
         return customerService.createCustomer(request);
@@ -38,11 +39,13 @@ public class CustomerController {
     }
 
     @GetMapping("/{customerId}")
+    @PreAuthorize("@customerAccess.read(authentication, #customerId)")
     public Customer getCustomer(@PathVariable String customerId) {
         return customerService.getCustomer(customerId);
     }
 
     @PatchMapping("/{customerId}")
+    @PreAuthorize("@customerAccess.write(authentication, #customerId)")
     public Customer updateCustomer(
             @PathVariable String customerId,
             @Valid @RequestBody CustomerDtos.UpdateCustomerRequest request
@@ -51,6 +54,7 @@ public class CustomerController {
     }
 
     @PostMapping("/{customerId}/addresses")
+    @PreAuthorize("@customerAccess.write(authentication, #customerId)")
     @ResponseStatus(HttpStatus.CREATED)
     public CustomerAddress addAddress(
             @PathVariable String customerId,
@@ -60,11 +64,13 @@ public class CustomerController {
     }
 
     @GetMapping("/{customerId}/addresses")
+    @PreAuthorize("@customerAccess.read(authentication, #customerId)")
     public List<CustomerAddress> listAddresses(@PathVariable String customerId) {
         return customerService.listAddresses(customerId);
     }
 
     @GetMapping("/{customerId}/addresses/{addressId}")
+    @PreAuthorize("@customerAccess.read(authentication, #customerId)")
     public CustomerAddress getAddress(
             @PathVariable String customerId,
             @PathVariable String addressId
@@ -73,6 +79,7 @@ public class CustomerController {
     }
 
     @PutMapping("/{customerId}/addresses/{addressId}")
+    @PreAuthorize("@customerAccess.write(authentication, #customerId)")
     public CustomerAddress updateAddress(
             @PathVariable String customerId,
             @PathVariable String addressId,
@@ -82,6 +89,7 @@ public class CustomerController {
     }
 
     @DeleteMapping("/{customerId}/addresses/{addressId}")
+    @PreAuthorize("@customerAccess.write(authentication, #customerId)")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteAddress(
             @PathVariable String customerId,

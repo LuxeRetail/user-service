@@ -6,6 +6,11 @@ import software.amazon.awssdk.enhanced.dynamodb.mapper.annotations.DynamoDbParti
 
 @DynamoDbBean
 public class Employee {
+    private Long version;
+    @software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbVersionAttribute
+    @DynamoDbAttribute("version")
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 
     public static final String TABLE_NAME = "employees";
 

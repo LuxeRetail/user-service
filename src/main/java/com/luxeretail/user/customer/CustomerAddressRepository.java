@@ -14,8 +14,12 @@ import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 public class CustomerAddressRepository {
 
     private final DynamoDbTable<CustomerAddress> table;
+    private final DynamoDbEnhancedClient client;
+    private final CustomerRepository customers;
 
-    public CustomerAddressRepository(DynamoDbEnhancedClient enhancedClient, DynamoDbProperties properties) {
+    public CustomerAddressRepository(DynamoDbEnhancedClient enhancedClient, DynamoDbProperties properties, CustomerRepository customers) {
+        this.client = enhancedClient;
+        this.customers = customers;
         this.table = enhancedClient.table(
                 properties.tableName(CustomerAddress.TABLE_NAME),
                 TableSchema.fromBean(CustomerAddress.class)
@@ -31,9 +35,20 @@ public class CustomerAddressRepository {
         return address;
     }
 
+    public void saveWithCustomer(CustomerAddress address, Customer customer) {
+        client.transactWriteItems(transaction -> transaction
+                .addPutItem(table, address).addPutItem(customers.getTable(), customer));
+    }
+
+    public void deleteWithCustomer(String customerId, String addressId, Customer customer) {
+        client.transactWriteItems(transaction -> transaction
+                .addDeleteItem(table, Key.builder().partitionValue(customerId).sortValue(addressId).build())
+                .addPutItem(customers.getTable(), customer));
+    }
+
     public Optional<CustomerAddress> findById(String customerId, String addressId) {
         Key key = Key.builder().partitionValue(customerId).sortValue(addressId).build();
-        return Optional.ofNullable(table.getItem(key));
+        return Optional.ofNullable(table.getItem(request -> request.key(key).consistentRead(true)));
     }
 
     public List<CustomerAddress> findByCustomerId(String customerId) {
@@ -43,8 +58,4 @@ public class CustomerAddressRepository {
         return table.query(conditional).items().stream().toList();
     }
 
-    public void deleteById(String customerId, String addressId) {
-        Key key = Key.builder().partitionValue(customerId).sortValue(addressId).build();
-        table.deleteItem(key);
-    }
 }

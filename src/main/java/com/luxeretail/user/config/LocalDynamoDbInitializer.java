@@ -113,15 +113,15 @@ public class LocalDynamoDbInitializer implements ApplicationRunner {
             role.setStatus("ACTIVE");
             role.setCreatedAt(now);
             role.setUpdatedAt(now);
-            rbacRepository.saveRole(role);
-
+            var records = new java.util.ArrayList<RolePermission>();
             for (String permission : permissions) {
                 RolePermission rp = new RolePermission();
                 rp.setRoleCode(code);
                 rp.setPermissionCode(permission);
                 rp.setCreatedAt(now);
-                rbacRepository.savePermission(rp);
+                records.add(rp);
             }
+            rbacRepository.seedRole(role, records);
             log.info("Seeded default role {} with {} permissions", code, permissions.size());
         }
     }

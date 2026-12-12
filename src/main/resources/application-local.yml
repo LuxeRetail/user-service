@@ -1,7 +1,7 @@
 app:
   dynamodb:
     endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8002}
-    auto-create-tables: ${DYNAMODB_AUTO_CREATE_TABLES:true}
+    auto-create-tables: ${DYNAMODB_AUTO_CREATE_TABLES:false}
     seed-default-roles: ${DYNAMODB_SEED_DEFAULT_ROLES:true}
   security:
     mode: local

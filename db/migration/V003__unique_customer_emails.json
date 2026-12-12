@@ -1,0 +1,11 @@
+{
+  "description": "Atomic email ownership claims. Pause user writes during legacy backfill. Existing duplicate normalized emails cause migration failure and require business resolution; no customers are removed.",
+  "tables": [
+    {
+      "TableName": "customer_email_claims",
+      "KeySchema": [{"AttributeName": "email", "KeyType": "HASH"}],
+      "AttributeDefinitions": [{"AttributeName": "email", "AttributeType": "S"}]
+    }
+  ],
+  "backfill": "customer_email_claims"
+}

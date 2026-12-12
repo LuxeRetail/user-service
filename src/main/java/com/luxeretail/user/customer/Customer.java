@@ -12,6 +12,12 @@ public class Customer {
     public static final String GSI_CONTACT_EMAIL = "gsi_contact_email";
 
     private String customerId;
+    private Long version;
+
+    @software.amazon.awssdk.enhanced.dynamodb.extensions.annotations.DynamoDbVersionAttribute
+    @DynamoDbAttribute("version")
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
     private String firstName;
     private String lastName;
     private String contactEmail;

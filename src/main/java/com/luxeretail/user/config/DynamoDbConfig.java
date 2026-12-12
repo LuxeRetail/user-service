@@ -18,7 +18,10 @@ public class DynamoDbConfig {
     @Bean
     public DynamoDbClient dynamoDbClient(DynamoDbProperties properties) {
         DynamoDbClientBuilder builder = DynamoDbClient.builder()
-                .region(Region.of(properties.getRegion()));
+                .region(Region.of(properties.getRegion()))
+                .overrideConfiguration(config -> config
+                        .apiCallTimeout(java.time.Duration.ofSeconds(10))
+                        .apiCallAttemptTimeout(java.time.Duration.ofSeconds(4)));
 
         if (properties.getEndpoint() != null && !properties.getEndpoint().isBlank()) {
             builder.endpointOverride(URI.create(properties.getEndpoint()))

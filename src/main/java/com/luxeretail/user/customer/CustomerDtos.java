@@ -40,7 +40,7 @@ public final class CustomerDtos {
             @NotBlank @Size(max = 100) String city,
             @Size(max = 100) String region,
             @NotBlank @Size(max = 32) String postalCode,
-            @NotBlank @Size(min = 2, max = 3) String countryCode,
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z]{2}") String countryCode,
             Boolean setAsDefaultShipping
     ) {
     }

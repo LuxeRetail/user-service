@@ -32,7 +32,7 @@ public class EmployeeRepository {
     }
 
     public Optional<Employee> findById(String employeeId) {
-        return Optional.ofNullable(table.getItem(Key.builder().partitionValue(employeeId).build()));
+        return Optional.ofNullable(table.getItem(request -> request.key(Key.builder().partitionValue(employeeId).build()).consistentRead(true)));
     }
 
     public List<Employee> findAll() {

@@ -47,8 +47,6 @@ class RbacServiceTest {
 
         when(rbacRepository.findPrincipal(principalKey)).thenReturn(Optional.of(principal));
         when(rbacRepository.findRole("ADMIN")).thenReturn(Optional.of(role));
-        when(rbacRepository.saveAssignment(any(RoleAssignment.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(rbacRepository.saveAudit(any(AuthorizationAudit.class))).thenAnswer(inv -> inv.getArgument(0));
 
         RoleAssignment result = rbacService.assignRole(
                 new RbacDtos.AssignRoleRequest(principalKey, "admin", "global", "*", null),
@@ -59,7 +57,7 @@ class RbacServiceTest {
         assertThat(result.getRoleCode()).isEqualTo("ADMIN");
 
         ArgumentCaptor<AuthorizationAudit> auditCaptor = ArgumentCaptor.forClass(AuthorizationAudit.class);
-        verify(rbacRepository).saveAudit(auditCaptor.capture());
+        verify(rbacRepository).saveAssignmentWithAudit(any(RoleAssignment.class), auditCaptor.capture());
         assertThat(auditCaptor.getValue().getAction()).isEqualTo("ROLE_ASSIGNED");
         assertThat(auditCaptor.getValue().getRoleCode()).isEqualTo("ADMIN");
     }

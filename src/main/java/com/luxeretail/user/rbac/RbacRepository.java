@@ -16,6 +16,9 @@ import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
 @Repository
 public class RbacRepository {
 
+    private final DynamoDbEnhancedClient client;
+    private final DynamoDbProperties properties;
+
     private final DynamoDbTable<AuthPrincipal> principalTable;
     private final DynamoDbIndex<AuthPrincipal> principalProfileIndex;
     private final DynamoDbTable<Role> roleTable;
@@ -24,6 +27,8 @@ public class RbacRepository {
     private final DynamoDbTable<AuthorizationAudit> auditTable;
 
     public RbacRepository(DynamoDbEnhancedClient enhancedClient, DynamoDbProperties properties) {
+        this.client = enhancedClient;
+        this.properties = properties;
         this.principalTable = enhancedClient.table(
                 properties.tableName(AuthPrincipal.TABLE_NAME),
                 TableSchema.fromBean(AuthPrincipal.class)
@@ -67,13 +72,46 @@ public class RbacRepository {
         return auditTable;
     }
 
-    public AuthPrincipal savePrincipal(AuthPrincipal principal) {
-        principalTable.putItem(principal);
-        return principal;
+    public Optional<AuthPrincipal> findPrincipal(String principalKey) {
+        return Optional.ofNullable(principalTable.getItem(request -> request.key(Key.builder().partitionValue(principalKey).build()).consistentRead(true)));
     }
 
-    public Optional<AuthPrincipal> findPrincipal(String principalKey) {
-        return Optional.ofNullable(principalTable.getItem(Key.builder().partitionValue(principalKey).build()));
+    public void onboard(com.luxeretail.user.customer.Customer customer, AuthPrincipal principal,
+                        RoleAssignment assignment, AuthorizationAudit audit) {
+        var customers = client.table(properties.tableName("customers"), TableSchema.fromBean(com.luxeretail.user.customer.Customer.class));
+        var claims = client.table(properties.tableName("customer_email_claims"), TableSchema.fromBean(com.luxeretail.user.customer.CustomerEmailClaim.class));
+        var claim = new com.luxeretail.user.customer.CustomerEmailClaim();
+        claim.setEmail(customer.getContactEmail()); claim.setCustomerId(customer.getCustomerId());
+        var absentPrincipal = software.amazon.awssdk.enhanced.dynamodb.Expression.builder().expression("attribute_not_exists(principal_key)").build();
+        var absentEmail = software.amazon.awssdk.enhanced.dynamodb.Expression.builder().expression("attribute_not_exists(email)").build();
+        client.transactWriteItems(transaction -> {
+            transaction.addPutItem(customers, customer);
+            transaction.addPutItem(claims, software.amazon.awssdk.enhanced.dynamodb.model.TransactPutItemEnhancedRequest
+                    .builder(com.luxeretail.user.customer.CustomerEmailClaim.class).item(claim).conditionExpression(absentEmail).build());
+            transaction.addPutItem(principalTable, software.amazon.awssdk.enhanced.dynamodb.model.TransactPutItemEnhancedRequest
+                    .builder(AuthPrincipal.class).item(principal).conditionExpression(absentPrincipal).build());
+            if (assignment != null) { transaction.addPutItem(assignmentTable, assignment); }
+            transaction.addPutItem(auditTable, audit);
+        });
+    }
+
+    public void savePrincipalWithAudit(AuthPrincipal principal, AuthorizationAudit audit, boolean create) {
+        client.transactWriteItems(transaction -> transaction
+                .addPutItem(principalTable, software.amazon.awssdk.enhanced.dynamodb.model.TransactPutItemEnhancedRequest
+                        .builder(AuthPrincipal.class).item(principal).conditionExpression(
+                                software.amazon.awssdk.enhanced.dynamodb.Expression.builder()
+                                        .expression(create ? "attribute_not_exists(principal_key)" : "attribute_exists(principal_key)").build()).build())
+                .addPutItem(auditTable, audit));
+    }
+
+    public void saveAssignmentWithAudit(RoleAssignment assignment, AuthorizationAudit audit) {
+        client.transactWriteItems(transaction -> transaction.addPutItem(assignmentTable, assignment).addPutItem(auditTable, audit));
+    }
+
+    public void deleteAssignmentWithAudit(String principal, String role, AuthorizationAudit audit) {
+        client.transactWriteItems(transaction -> transaction
+                .addDeleteItem(assignmentTable, Key.builder().partitionValue(principal).sortValue(role).build())
+                .addPutItem(auditTable, audit));
     }
 
     public List<AuthPrincipal> findPrincipalsByProfileId(String profileId) {
@@ -87,6 +125,20 @@ public class RbacRepository {
     public Role saveRole(Role role) {
         roleTable.putItem(role);
         return role;
+    }
+
+    public void seedRole(Role role, List<RolePermission> permissions) {
+        try {
+            client.transactWriteItems(transaction -> {
+                transaction.addPutItem(roleTable, software.amazon.awssdk.enhanced.dynamodb.model.TransactPutItemEnhancedRequest
+                        .builder(Role.class).item(role).conditionExpression(software.amazon.awssdk.enhanced.dynamodb.Expression
+                                .builder().expression("attribute_not_exists(role_code)").build()).build());
+                permissions.forEach(permission -> transaction.addPutItem(permissionTable, permission));
+            });
+        } catch (software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException failure) {
+            if (failure.cancellationReasons().isEmpty() || !"ConditionalCheckFailed".equals(failure.cancellationReasons().get(0).code())
+                    || failure.cancellationReasons().stream().skip(1).anyMatch(reason -> !"None".equals(reason.code()))) { throw failure; }
+        }
     }
 
     public Optional<Role> findRole(String roleCode) {
@@ -113,11 +165,6 @@ public class RbacRepository {
         permissionTable.deleteItem(Key.builder().partitionValue(roleCode).sortValue(permissionCode).build());
     }
 
-    public RoleAssignment saveAssignment(RoleAssignment assignment) {
-        assignmentTable.putItem(assignment);
-        return assignment;
-    }
-
     public Optional<RoleAssignment> findAssignment(String principalKey, String scopeRoleKey) {
         return Optional.ofNullable(assignmentTable.getItem(
                 Key.builder().partitionValue(principalKey).sortValue(scopeRoleKey).build()
@@ -127,15 +174,6 @@ public class RbacRepository {
     public List<RoleAssignment> findAssignmentsByPrincipal(String principalKey) {
         QueryConditional conditional = QueryConditional.keyEqualTo(Key.builder().partitionValue(principalKey).build());
         return assignmentTable.query(conditional).items().stream().toList();
-    }
-
-    public void deleteAssignment(String principalKey, String scopeRoleKey) {
-        assignmentTable.deleteItem(Key.builder().partitionValue(principalKey).sortValue(scopeRoleKey).build());
-    }
-
-    public AuthorizationAudit saveAudit(AuthorizationAudit audit) {
-        auditTable.putItem(audit);
-        return audit;
     }
 
     public List<AuthorizationAudit> findAuditsByPrincipal(String principalKey) {

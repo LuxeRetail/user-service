@@ -49,6 +49,30 @@ class UserSecurityWebTest {
     @MockitoBean
     private CustomerService customerService;
 
+    @MockitoBean
+    private com.luxeretail.user.rbac.RbacRepository rbacRepository;
+
+    @Test
+    void customerCannotReadOrChangeAnotherCustomersData() throws Exception {
+        String token = fetchDevToken("owner", List.of("CUSTOMER"), null);
+        var link = new com.luxeretail.user.rbac.AuthPrincipal();
+        link.setStatus("ACTIVE");
+        link.setProfileType("CUSTOMER");
+        link.setProfileId("cust_own");
+        when(rbacRepository.findPrincipal("https://local.luxeretail.dev#owner"))
+                .thenReturn(java.util.Optional.of(link));
+        mockMvc.perform(get("/api/users/customers/cust_other").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/users/customers/cust_other").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"firstName\":\"Changed\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/users/customers/cust_own").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        link.setStatus("INACTIVE");
+        mockMvc.perform(get("/api/users/customers/cust_own").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
     @Test
     void healthEndpoint_isPublic() throws Exception {
         mockMvc.perform(get("/actuator/health"))
@@ -142,6 +166,8 @@ class UserSecurityWebTest {
     @Test
     void serviceIdentityCanReadEmployeeButCannotListOrWrite() throws Exception {
         String serviceToken = fetchDevToken("product-service", List.of("SERVICE"), null);
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + serviceToken))
+                .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/users/employees/emp-1").header("Authorization", "Bearer " + serviceToken))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/users/employees").header("Authorization", "Bearer " + serviceToken))

@@ -17,6 +17,10 @@ public class CustomerService {
     }
 
     public Customer createCustomer(CustomerDtos.CreateCustomerRequest req) {
+        return customerRepository.save(prepareCustomer(req));
+    }
+
+    public Customer prepareCustomer(CustomerDtos.CreateCustomerRequest req) {
         String normalizedEmail = req.contactEmail().trim().toLowerCase();
         customerRepository.findByContactEmail(normalizedEmail).ifPresent(existing -> {
             throw ApiException.conflict("Customer already exists with contact_email: " + normalizedEmail);
@@ -34,7 +38,7 @@ public class CustomerService {
         customer.setMarketingOptIn(Boolean.TRUE.equals(req.marketingOptIn()));
         customer.setCreatedAt(now);
         customer.setUpdatedAt(now);
-        return customerRepository.save(customer);
+        return customer;
     }
 
     public Customer getCustomer(String customerId) {
@@ -95,12 +99,12 @@ public class CustomerService {
         address.setCustomerId(customerId);
         address.setAddressId(IdGenerator.nextId("addr"));
         applyAddressFields(address, req, now);
-        addressRepository.save(address);
-
         if (Boolean.TRUE.equals(req.setAsDefaultShipping()) || customer.getDefaultShippingAddressId() == null) {
             customer.setDefaultShippingAddressId(address.getAddressId());
             customer.setUpdatedAt(now);
-            customerRepository.save(customer);
+            addressRepository.saveWithCustomer(address, customer);
+        } else {
+            addressRepository.save(address);
         }
         return address;
     }
@@ -122,12 +126,12 @@ public class CustomerService {
         String now = IdGenerator.nowIso();
 
         applyAddressFields(address, req, now);
-        addressRepository.save(address);
-
         if (Boolean.TRUE.equals(req.setAsDefaultShipping())) {
             customer.setDefaultShippingAddressId(addressId);
             customer.setUpdatedAt(now);
-            customerRepository.save(customer);
+            addressRepository.saveWithCustomer(address, customer);
+        } else {
+            addressRepository.save(address);
         }
         return address;
     }
@@ -135,13 +139,11 @@ public class CustomerService {
     public void deleteAddress(String customerId, String addressId) {
         Customer customer = getCustomer(customerId);
         getAddress(customerId, addressId);
-        addressRepository.deleteById(customerId, addressId);
-
         if (addressId.equals(customer.getDefaultShippingAddressId())) {
             customer.setDefaultShippingAddressId(null);
-            customer.setUpdatedAt(IdGenerator.nowIso());
-            customerRepository.save(customer);
         }
+        customer.setUpdatedAt(IdGenerator.nowIso());
+        addressRepository.deleteWithCustomer(customerId, addressId, customer);
     }
 
     private void applyAddressFields(CustomerAddress address, CustomerDtos.UpsertAddressRequest req, String now) {

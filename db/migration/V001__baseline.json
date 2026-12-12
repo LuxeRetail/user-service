@@ -1,0 +1,192 @@
+{
+  "tables": [
+    {
+      "TableName": "auth_principals",
+      "KeySchema": [
+        {
+          "AttributeName": "principal_key",
+          "KeyType": "HASH"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "principal_key",
+          "AttributeType": "S"
+        },
+        {
+          "AttributeName": "profile_id",
+          "AttributeType": "S"
+        }
+      ],
+      "GlobalSecondaryIndexes": [
+        {
+          "IndexName": "gsi_profile_id",
+          "KeySchema": [
+            {
+              "AttributeName": "profile_id",
+              "KeyType": "HASH"
+            }
+          ],
+          "Projection": {
+            "ProjectionType": "ALL"
+          }
+        }
+      ]
+    },
+    {
+      "TableName": "authorization_audit",
+      "KeySchema": [
+        {
+          "AttributeName": "principal_key",
+          "KeyType": "HASH"
+        },
+        {
+          "AttributeName": "timestamp_event_key",
+          "KeyType": "RANGE"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "principal_key",
+          "AttributeType": "S"
+        },
+        {
+          "AttributeName": "timestamp_event_key",
+          "AttributeType": "S"
+        }
+      ]
+    },
+    {
+      "TableName": "customer_addresses",
+      "KeySchema": [
+        {
+          "AttributeName": "customer_id",
+          "KeyType": "HASH"
+        },
+        {
+          "AttributeName": "address_id",
+          "KeyType": "RANGE"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "address_id",
+          "AttributeType": "S"
+        },
+        {
+          "AttributeName": "customer_id",
+          "AttributeType": "S"
+        }
+      ]
+    },
+    {
+      "TableName": "customers",
+      "KeySchema": [
+        {
+          "AttributeName": "customer_id",
+          "KeyType": "HASH"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "customer_id",
+          "AttributeType": "S"
+        },
+        {
+          "AttributeName": "contact_email",
+          "AttributeType": "S"
+        }
+      ],
+      "GlobalSecondaryIndexes": [
+        {
+          "IndexName": "gsi_contact_email",
+          "KeySchema": [
+            {
+              "AttributeName": "contact_email",
+              "KeyType": "HASH"
+            }
+          ],
+          "Projection": {
+            "ProjectionType": "ALL"
+          }
+        }
+      ]
+    },
+    {
+      "TableName": "employees",
+      "KeySchema": [
+        {
+          "AttributeName": "employee_id",
+          "KeyType": "HASH"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "employee_id",
+          "AttributeType": "S"
+        }
+      ]
+    },
+    {
+      "TableName": "role_assignments",
+      "KeySchema": [
+        {
+          "AttributeName": "principal_key",
+          "KeyType": "HASH"
+        },
+        {
+          "AttributeName": "scope_role_key",
+          "KeyType": "RANGE"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "scope_role_key",
+          "AttributeType": "S"
+        },
+        {
+          "AttributeName": "principal_key",
+          "AttributeType": "S"
+        }
+      ]
+    },
+    {
+      "TableName": "role_permissions",
+      "KeySchema": [
+        {
+          "AttributeName": "role_code",
+          "KeyType": "HASH"
+        },
+        {
+          "AttributeName": "permission_code",
+          "KeyType": "RANGE"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "role_code",
+          "AttributeType": "S"
+        },
+        {
+          "AttributeName": "permission_code",
+          "AttributeType": "S"
+        }
+      ]
+    },
+    {
+      "TableName": "roles",
+      "KeySchema": [
+        {
+          "AttributeName": "role_code",
+          "KeyType": "HASH"
+        }
+      ],
+      "AttributeDefinitions": [
+        {
+          "AttributeName": "role_code",
+          "AttributeType": "S"
+        }
+      ]
+    }
+  ]
+}
