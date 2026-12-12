@@ -35,7 +35,8 @@ Spring Boot microservice owning customer profiles, addresses, employees, externa
 
 ## Running Locally
 
-1. Start DynamoDB Local (e.g. from `infrastructure-service`: `docker compose up -d dynamodb`).
+1. Start DynamoDB Local (e.g. from `infrastructure-service`: `docker compose up -d user-db`).
+   User's standalone local profile connects to `http://localhost:8002` by default.
 2. Run the service (`local` profile is active by default, auto-creating all 8 tables and seeding `CUSTOMER`, `ADMIN`, and `STAFF` roles):
    ```bash
    mvn spring-boot:run
@@ -50,4 +51,4 @@ Set:
 - `AWS_REGION=<region>`
 - `COGNITO_ISSUER_URI=https://cognito-idp.<region>.amazonaws.com/<user-pool-id>`
 
-Note: When updating `infrastructure-service/compose.yaml` and `api-gateway`, pass `DYNAMODB_ENDPOINT=http://dynamodb:8000` to `user-service` and route `/api/users,/api/users/**` to `user-service:8081`.
+Note: When updating `infrastructure-service/compose.yaml` and `api-gateway`, pass `DYNAMODB_ENDPOINT=http://user-db:8000` to `user-service` and route `/api/users,/api/users/**` to `user-service:8081`.

@@ -1,6 +1,6 @@
 app:
   dynamodb:
-    endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8000}
+    endpoint: ${DYNAMODB_ENDPOINT:http://localhost:8002}
     auto-create-tables: ${DYNAMODB_AUTO_CREATE_TABLES:true}
   security:
     mode: local
