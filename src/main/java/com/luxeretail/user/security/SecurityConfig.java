@@ -40,6 +40,8 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    public static final String SCOPE_CUSTOMERS_READ = "SCOPE_luxeretail-users/customers.read";
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
@@ -49,7 +51,13 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/users/auth/dev-token").permitAll()
-                        .requestMatchers("/api/users/**").authenticated()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/users/customers/*",
+                                "/api/users/customers/*/addresses",
+                                "/api/users/customers/*/addresses/*"
+                        ).hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", SCOPE_CUSTOMERS_READ)
+                        .requestMatchers("/api/users/**").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN")
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
@@ -69,16 +77,21 @@ public class SecurityConfig {
     @ConditionalOnProperty(name = "app.security.mode", havingValue = "cognito", matchIfMissing = true)
     public JwtDecoder cognitoJwtDecoder(
             @Value("${app.security.cognito.issuer-uri}") String issuerUri,
-            @Value("${app.security.cognito.client-id:}") String expectedClientId
+            @Value("${app.security.cognito.client-id:}") String userClientId,
+            @Value("${app.security.cognito.m2m-client-id:}") String m2mClientId
     ) {
         NimbusJwtDecoder decoder = JwtDecoders.fromIssuerLocation(issuerUri);
         OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(issuerUri);
-        OAuth2TokenValidator<Jwt> cognitoValidator = cognitoTokenValidator(expectedClientId);
+        OAuth2TokenValidator<Jwt> cognitoValidator = cognitoTokenValidator(userClientId, m2mClientId);
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(withIssuer, cognitoValidator));
         return decoder;
     }
 
-    static OAuth2TokenValidator<Jwt> cognitoTokenValidator(String expectedClientId) {
+    static OAuth2TokenValidator<Jwt> cognitoTokenValidator(String userClientId, String m2mClientId) {
+        Set<String> allowedClients = new LinkedHashSet<>();
+        addNonBlank(allowedClients, userClientId);
+        addNonBlank(allowedClients, m2mClientId);
+
         return jwt -> {
             String tokenUse = jwt.getClaimAsString("token_use");
             if (!"access".equals(tokenUse) && !"id".equals(tokenUse)) {
@@ -86,14 +99,14 @@ public class SecurityConfig {
                         new OAuth2Error("invalid_token", "Cognito token_use must be 'access' or 'id'", null)
                 );
             }
-            if (expectedClientId != null && !expectedClientId.isBlank()) {
+            if (!allowedClients.isEmpty()) {
                 String clientId = jwt.getClaimAsString("client_id");
                 List<String> audience = jwt.getAudience();
-                boolean matchesClient = expectedClientId.equals(clientId)
-                        || (audience != null && audience.contains(expectedClientId));
+                boolean matchesClient = (clientId != null && allowedClients.contains(clientId))
+                        || (audience != null && audience.stream().anyMatch(allowedClients::contains));
                 if (!matchesClient) {
                     return OAuth2TokenValidatorResult.failure(
-                            new OAuth2Error("invalid_token", "Token was not issued for this Cognito App Client", null)
+                            new OAuth2Error("invalid_token", "Token was not issued for an allowed Cognito App Client", null)
                     );
                 }
             }
@@ -122,12 +135,9 @@ public class SecurityConfig {
                 : String.valueOf(jwt.getClaimAsString("iss"));
         String subject = jwt.getSubject();
         String email = jwt.getClaimAsString("email");
-        if (email == null || email.isBlank()) {
-            email = jwt.getClaimAsString("username");
-        }
         Set<String> roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .filter(auth -> auth.startsWith("ROLE_"))
+                .filter(auth -> auth.startsWith("ROLE_") && !"ROLE_USER".equals(auth))
                 .map(auth -> auth.substring("ROLE_".length()))
                 .collect(Collectors.toSet());
         return new CurrentUser(issuer, subject, issuer + "#" + subject, email, roles);
@@ -137,7 +147,32 @@ public class SecurityConfig {
         Set<GrantedAuthority> authorities = new LinkedHashSet<>();
         addRoleClaim(jwt, "roles", authorities);
         addRoleClaim(jwt, "cognito:groups", authorities);
+        addScopeClaims(jwt, authorities);
+
+        if (!isMachineToMachineToken(jwt)) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
+        }
         return authorities;
+    }
+
+    private boolean isMachineToMachineToken(Jwt jwt) {
+        boolean hasUserIdentity = jwt.hasClaim("username")
+                || jwt.hasClaim("cognito:username")
+                || jwt.hasClaim("email")
+                || jwt.hasClaim("cognito:groups")
+                || jwt.hasClaim("roles");
+        return !hasUserIdentity && jwt.hasClaim("scope");
+    }
+
+    private void addScopeClaims(Jwt jwt, Set<GrantedAuthority> authorities) {
+        String scope = jwt.getClaimAsString("scope");
+        if (scope != null && !scope.isBlank()) {
+            for (String token : scope.trim().split("\\s+")) {
+                if (!token.isBlank()) {
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_" + token));
+                }
+            }
+        }
     }
 
     private void addRoleClaim(Jwt jwt, String claimName, Set<GrantedAuthority> authorities) {
@@ -150,6 +185,16 @@ public class SecurityConfig {
                         role = "ROLE_" + role;
                     }
                     authorities.add(new SimpleGrantedAuthority(role));
+                }
+            }
+        }
+    }
+
+    private static void addNonBlank(Set<String> target, String value) {
+        if (value != null && !value.isBlank()) {
+            for (String item : value.split(",")) {
+                if (!item.isBlank()) {
+                    target.add(item.trim());
                 }
             }
         }
