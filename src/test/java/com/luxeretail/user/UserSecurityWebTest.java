@@ -177,6 +177,20 @@ class UserSecurityWebTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void employeeReadScopeCannotReadCustomersOrMutateEmployees() throws Exception {
+        String token = fetchDevToken("product-service", null, List.of("luxeretail-users/employees.read"));
+        mockMvc.perform(get("/api/users/employees/emp-1").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/customers/cust-1").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/users/employees/emp-1").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/users/employees").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
     private record TokenBody(String subject, List<String> roles, List<String> scopes) {
     }
 }

@@ -59,7 +59,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/users/customers/**").hasAuthority("ROLE_USER")
                         .requestMatchers(HttpMethod.GET, "/api/users/customers/*", "/api/users/customers/*/addresses", "/api/users/customers/*/addresses/*").hasAnyAuthority("ROLE_USER", "ROLE_ADMIN", "ROLE_STAFF", "ROLE_CUSTOMER", "ROLE_SERVICE", SCOPE_CUSTOMERS_READ)
                         .requestMatchers("/api/users/customers", "/api/users/customers/**").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/users/employees/*", "/api/users/customers/*").hasAnyRole("ADMIN", "STAFF", "CUSTOMER", "SERVICE")
+                        .requestMatchers(HttpMethod.GET, "/api/users/employees/*").hasAnyAuthority("ROLE_ADMIN", "ROLE_SERVICE", "SCOPE_luxeretail-users/employees.read")
                         .requestMatchers("/api/users/**").hasAnyRole("ADMIN", "STAFF", "CUSTOMER")
                         .anyRequest().authenticated()
                 )
