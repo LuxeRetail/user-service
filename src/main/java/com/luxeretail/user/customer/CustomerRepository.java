@@ -71,6 +71,14 @@ public class CustomerRepository {
         return Optional.empty();
     }
 
+    /** Removes the customer and frees their email address. */
+    public void delete(Customer customer) {
+        client.transactWriteItems(transaction -> {
+            transaction.addDeleteItem(table, Key.builder().partitionValue(customer.getCustomerId()).build());
+            transaction.addDeleteItem(emailClaims, Key.builder().partitionValue(customer.getContactEmail()).build());
+        });
+    }
+
     public List<Customer> findAll() {
         List<Customer> results = new ArrayList<>();
         table.scan().items().forEach(results::add);

@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,7 +21,10 @@ public class EmployeeController {
 
     private final EmployeeService employeeService;
 
-    public EmployeeController(EmployeeService employeeService) {
+    private final EmployeeRemovalService removal;
+
+    public EmployeeController(EmployeeService employeeService, EmployeeRemovalService removal) {
+        this.removal = removal;
         this.employeeService = employeeService;
     }
 
@@ -39,6 +43,12 @@ public class EmployeeController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SERVICE') or hasAuthority('SCOPE_luxeretail-users/employees.read')")
     public Employee getEmployee(@PathVariable String employeeId) {
         return employeeService.getEmployee(employeeId);
+    }
+
+    @DeleteMapping("/{employeeId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteEmployee(@PathVariable String employeeId) {
+        removal.remove(employeeId);
     }
 
     @PatchMapping("/{employeeId}")

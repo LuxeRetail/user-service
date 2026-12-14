@@ -35,6 +35,10 @@ public class EmployeeRepository {
         return Optional.ofNullable(table.getItem(request -> request.key(Key.builder().partitionValue(employeeId).build()).consistentRead(true)));
     }
 
+    public void delete(String employeeId) {
+        table.deleteItem(Key.builder().partitionValue(employeeId).build());
+    }
+
     public List<Employee> findAll() {
         List<Employee> results = new ArrayList<>();
         table.scan().items().forEach(results::add);

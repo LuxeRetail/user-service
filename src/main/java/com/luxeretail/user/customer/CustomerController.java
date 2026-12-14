@@ -21,7 +21,10 @@ public class CustomerController {
 
     private final CustomerService customerService;
 
-    public CustomerController(CustomerService customerService) {
+    private final CustomerRemovalService removal;
+
+    public CustomerController(CustomerService customerService, CustomerRemovalService removal) {
+        this.removal = removal;
         this.customerService = customerService;
     }
 
@@ -51,6 +54,13 @@ public class CustomerController {
             @Valid @RequestBody CustomerDtos.UpdateCustomerRequest request
     ) {
         return customerService.updateCustomer(customerId, request);
+    }
+
+    @DeleteMapping("/{customerId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteCustomer(@PathVariable String customerId) {
+        removal.remove(customerId);
     }
 
     @PostMapping("/{customerId}/addresses")

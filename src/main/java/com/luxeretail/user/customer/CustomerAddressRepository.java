@@ -51,6 +51,10 @@ public class CustomerAddressRepository {
         return Optional.ofNullable(table.getItem(request -> request.key(key).consistentRead(true)));
     }
 
+    public void delete(String customerId, String addressId) {
+        table.deleteItem(Key.builder().partitionValue(customerId).sortValue(addressId).build());
+    }
+
     public List<CustomerAddress> findByCustomerId(String customerId) {
         QueryConditional conditional = QueryConditional.keyEqualTo(
                 Key.builder().partitionValue(customerId).build()
